@@ -28,6 +28,14 @@ func New() (*Store, error) {
 	return &Store{filePath: filepath.Join(dir, "repos.json")}, nil
 }
 
+func NewWithFile(filePath string) (*Store, error) {
+	dir := filepath.Dir(filePath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, fmt.Errorf("cannot create directory %s: %w", dir, err)
+	}
+	return &Store{filePath: filePath}, nil
+}
+
 func (s *Store) Add(repoPath string) error {
 	repos, err := s.List()
 	if err != nil {

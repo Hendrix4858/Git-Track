@@ -12,7 +12,7 @@ A cobra CLI that monitors git repos for uncommitted changes.
 ## Build
 
 ```powershell
-go build -o git-track.exe .
+go build -o build/git-track.exe .
 ```
 
 ## Project structure

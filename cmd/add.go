@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"git-track/internal/git"
 	"git-track/internal/store"
@@ -20,7 +21,11 @@ var addCmd = &cobra.Command{
 	Long:  `Add a git repository to the tracking list.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		repoPath := args[0]
+		repoPath, err := filepath.Abs(args[0])
+		if err != nil {
+			return fmt.Errorf("cannot resolve path: %w", err)
+		}
+		repoPath = filepath.Clean(repoPath)
 
 		info, err := os.Stat(repoPath)
 		if err != nil {
