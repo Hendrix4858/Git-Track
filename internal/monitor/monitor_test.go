@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"git-track/internal/git"
 )
 
 func TestCheckClean(t *testing.T) {
 	repoPath := createTempRepo(t)
 
-	st := Check(repoPath)
+	st := Check(git.NewNativeBackend(), repoPath)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -36,7 +38,7 @@ func TestCheckDirty(t *testing.T) {
 		t.Fatalf("cannot create test file: %v", err)
 	}
 
-	st := Check(repoPath)
+	st := Check(git.NewNativeBackend(), repoPath)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -59,7 +61,7 @@ func TestCheckStagedChanges(t *testing.T) {
 		t.Fatalf("git add failed: %v\n%s", err, out)
 	}
 
-	st := Check(repoPath)
+	st := Check(git.NewNativeBackend(), repoPath)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -76,7 +78,7 @@ func TestCheckModifiedAfterCommit(t *testing.T) {
 		t.Fatalf("cannot create test file: %v", err)
 	}
 
-	st := Check(repoPath)
+	st := Check(git.NewNativeBackend(), repoPath)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -86,7 +88,7 @@ func TestCheckModifiedAfterCommit(t *testing.T) {
 }
 
 func TestCheckError(t *testing.T) {
-	st := Check("/nonexistent/path")
+	st := Check(git.NewNativeBackend(), "/nonexistent/path")
 
 	if st.Error == nil {
 		t.Fatal("expected error for nonexistent path")
@@ -123,7 +125,6 @@ func createTempRepo(t *testing.T) string {
 
 	exec.Command("git", "-C", gitDir, "add", ".").Run()
 	if out, err := exec.Command("git", "-C", gitDir, "commit", "-m", "initial").CombinedOutput(); err != nil {
-		// On some systems, git config might not be enough; set env vars
 		cmd := exec.Command("git", "-C", gitDir, "-c", "user.email=test@test.com", "-c", "user.name=Test", "commit", "-m", "initial")
 		if runtime.GOOS == "windows" {
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1")

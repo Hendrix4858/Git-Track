@@ -38,7 +38,7 @@ var addCmd = &cobra.Command{
 			return fmt.Errorf("not a directory: %s", repoPath)
 		}
 
-		if !git.IsRepo(repoPath) {
+		if !git.Default.IsRepo(repoPath) {
 			return fmt.Errorf("not a git repository: %s", repoPath)
 		}
 

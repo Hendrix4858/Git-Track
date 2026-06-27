@@ -6,13 +6,22 @@ import (
 	"runtime"
 	"time"
 
+	"git-track/internal/git"
 	"git-track/internal/monitor"
 	"git-track/internal/store"
 
 	"github.com/spf13/cobra"
 )
 
+var (
+	statusUseGit  bool
+	statusBench   bool
+)
+
 func init() {
+	statusCmd.Flags().BoolVar(&statusUseGit, "git", false, "use system git instead of go-git")
+	statusCmd.Flags().BoolVar(&statusBench, "bench", false, "show benchmark info")
+	statusCmd.Flags().MarkHidden("bench")
 	rootCmd.AddCommand(statusCmd)
 }
 
@@ -38,6 +47,11 @@ var statusCmd = &cobra.Command{
 
 		start := time.Now()
 
+		backend := git.Default
+		if statusUseGit {
+			backend = git.NewCLIBackend()
+		}
+
 		workers := runtime.NumCPU() * 2
 		if workers > len(repos) {
 			workers = len(repos)
@@ -54,7 +68,7 @@ var statusCmd = &cobra.Command{
 		for i := 0; i < workers; i++ {
 			go func() {
 				for repo := range repoCh {
-					st := monitor.Check(repo.Path)
+					st := monitor.Check(backend, repo.Path)
 					resultCh <- result{path: repo.Path, st: st}
 				}
 			}()
@@ -67,6 +81,7 @@ var statusCmd = &cobra.Command{
 			close(repoCh)
 		}()
 
+		var changedCount int
 		for i := 0; i < len(repos); i++ {
 			res := <-resultCh
 			if res.st.Error != nil {
@@ -75,11 +90,19 @@ var statusCmd = &cobra.Command{
 			}
 			if res.st.HasChanges {
 				fmt.Println(res.st.Path)
+				changedCount++
 			}
 		}
 
 		elapsed := time.Since(start)
-		fmt.Fprintf(os.Stderr, "Time: %.2fs\n", elapsed.Seconds())
+		if statusBench {
+			fmt.Fprintf(os.Stderr, "Backend : %s\n", backend.Name())
+			fmt.Fprintf(os.Stderr, "Repos   : %d\n", len(repos))
+			fmt.Fprintf(os.Stderr, "Changed : %d\n", changedCount)
+			fmt.Fprintf(os.Stderr, "Time    : %.2fs\n", elapsed.Seconds())
+		} else {
+			fmt.Fprintf(os.Stderr, "Time: %.2fs\n", elapsed.Seconds())
+		}
 
 		return nil
 	},

@@ -53,9 +53,6 @@ If no path is given, the current directory is scanned.`,
 
 		repoCh := make(chan string, 100)
 		var found, added, skipped, invalid atomic.Int32
-		var dirCount atomic.Int32
-		var currentDir atomic.Value
-		currentDir.Store(absPath)
 
 		collectorDone := make(chan struct{})
 		go func() {
@@ -76,33 +73,9 @@ If no path is given, the current directory is scanned.`,
 			}
 		}()
 
-		progressDone := make(chan struct{})
-		go func() {
-			defer close(progressDone)
-			ticker := time.NewTicker(500 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ticker.C:
-					d := currentDir.Load().(string)
-					f := found.Load()
-					dc := dirCount.Load()
-					elapsed := time.Since(start).Round(100 * time.Millisecond)
-					fmt.Fprintf(os.Stderr, "\rScanning: %s | Dir: %d | Repos: %d | %s    ", d, dc, f, elapsed)
-				case <-collectorDone:
-					fmt.Fprintln(os.Stderr)
-					return
-				}
-			}
-		}()
-
 		filepath.WalkDir(absPath, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
-			}
-			if d.IsDir() {
-				dirCount.Add(1)
-				currentDir.Store(path)
 			}
 			if d.Name() == ".git" {
 				repoCh <- filepath.Dir(path)
@@ -113,7 +86,6 @@ If no path is given, the current directory is scanned.`,
 
 		close(repoCh)
 		<-collectorDone
-		<-progressDone
 
 		elapsed := time.Since(start)
 		fmt.Fprintf(os.Stderr, "Found: %d\n", found.Load())
