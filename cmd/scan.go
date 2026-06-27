@@ -6,8 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"time"
 
-	"git-track/internal/git"
 	"git-track/internal/store"
 
 	"github.com/spf13/cobra"
@@ -48,40 +49,77 @@ If no path is given, the current directory is scanned.`,
 			return err
 		}
 
-		var found, added, skipped, invalid int
+		start := time.Now()
 
-		walkErr := filepath.WalkDir(absPath, func(path string, d fs.DirEntry, err error) error {
+		repoCh := make(chan string, 100)
+		var found, added, skipped, invalid atomic.Int32
+		var dirCount atomic.Int32
+		var currentDir atomic.Value
+		currentDir.Store(absPath)
+
+		collectorDone := make(chan struct{})
+		go func() {
+			defer close(collectorDone)
+			for repoPath := range repoCh {
+				found.Add(1)
+				if addErr := s.Add(repoPath); addErr != nil {
+					if strings.Contains(addErr.Error(), "already tracked") {
+						skipped.Add(1)
+					} else {
+						invalid.Add(1)
+						fmt.Fprintln(os.Stderr, "Error:", addErr)
+					}
+				} else {
+					added.Add(1)
+					fmt.Println(repoPath)
+				}
+			}
+		}()
+
+		progressDone := make(chan struct{})
+		go func() {
+			defer close(progressDone)
+			ticker := time.NewTicker(500 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ticker.C:
+					d := currentDir.Load().(string)
+					f := found.Load()
+					dc := dirCount.Load()
+					elapsed := time.Since(start).Round(100 * time.Millisecond)
+					fmt.Fprintf(os.Stderr, "\rScanning: %s | Dir: %d | Repos: %d | %s    ", d, dc, f, elapsed)
+				case <-collectorDone:
+					fmt.Fprintln(os.Stderr)
+					return
+				}
+			}
+		}()
+
+		filepath.WalkDir(absPath, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
-			if d.Name() != ".git" {
-				return nil
+			if d.IsDir() {
+				dirCount.Add(1)
+				currentDir.Store(path)
 			}
-
-			parent := filepath.Dir(path)
-			if git.IsRepo(parent) {
-				found++
-				if addErr := s.Add(parent); addErr != nil {
-					if strings.Contains(addErr.Error(), "already tracked") {
-						skipped++
-					} else {
-						invalid++
-					}
-				} else {
-					added++
-				}
+			if d.Name() == ".git" {
+				repoCh <- filepath.Dir(path)
+				return filepath.SkipDir
 			}
-			return filepath.SkipDir
+			return nil
 		})
 
-		if walkErr != nil {
-			return fmt.Errorf("scan error: %w", walkErr)
-		}
+		close(repoCh)
+		<-collectorDone
+		<-progressDone
 
-		fmt.Printf("Found repositories: %d\n", found)
-		fmt.Printf("Added: %d\n", added)
-		fmt.Printf("Already tracked: %d\n", skipped)
-		fmt.Printf("Invalid: %d\n", invalid)
+		elapsed := time.Since(start)
+		fmt.Fprintf(os.Stderr, "Found: %d\n", found.Load())
+		fmt.Fprintf(os.Stderr, "Added: %d\n", added.Load())
+		fmt.Fprintf(os.Stderr, "Already tracked: %d\n", skipped.Load())
+		fmt.Fprintf(os.Stderr, "Time: %.2fs\n", elapsed.Seconds())
 
 		return nil
 	},
