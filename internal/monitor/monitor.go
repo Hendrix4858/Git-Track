@@ -18,7 +18,7 @@ type Status struct {
 	Error      error
 }
 
-func Check(backend git.Backend, repoPath string) Status {
+func Check(backend git.Backend, repoPath string, remote bool) Status {
 	s := Status{
 		Path: repoPath,
 		Name: filepath.Base(repoPath),
@@ -29,24 +29,32 @@ func Check(backend git.Backend, repoPath string) Status {
 		return s
 	}
 
-	branch, err := backend.CurrentBranch(repoPath)
+	repo, err := backend.OpenRepo(repoPath)
+	if err != nil {
+		s.Error = err
+		return s
+	}
+
+	branch, err := repo.CurrentBranch()
 	if err != nil {
 		s.Error = err
 		return s
 	}
 	s.Branch = branch
 
-	hasChanges, err := backend.HasChanges(repoPath)
+	hasChanges, err := repo.HasChanges()
 	if err != nil {
 		s.Error = err
 		return s
 	}
 	s.HasChanges = hasChanges
 
-	ahead, behind, err := backend.AheadBehind(repoPath)
-	if err == nil {
-		s.Ahead = ahead
-		s.Behind = behind
+	if remote {
+		ahead, behind, err := repo.AheadBehind()
+		if err == nil {
+			s.Ahead = ahead
+			s.Behind = behind
+		}
 	}
 
 	return s

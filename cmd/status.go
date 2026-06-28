@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	statusUseGit  bool
+	statusRemote    bool
 	flagUncommitted bool
 	flagUnpushed    bool
 	flagNeedPull    bool
@@ -22,12 +22,12 @@ var (
 )
 
 func init() {
+	statusCmd.Flags().BoolVar(&statusRemote, "remote", false, "check remote tracking status (ahead/behind)")
 	statusCmd.Flags().BoolVarP(&flagUncommitted, "uncommitted", "u", false, "show repos with uncommitted changes")
 	statusCmd.Flags().BoolVarP(&flagUnpushed, "unpushed", "p", false, "show repos with unpushed commits")
 	statusCmd.Flags().BoolVarP(&flagNeedPull, "need-pull", "l", false, "show repos behind remote")
 	statusCmd.Flags().BoolVarP(&flagDiverged, "diverged", "d", false, "show repos that diverged from remote")
 	statusCmd.Flags().BoolVarP(&flagNotFound, "not-found", "n", false, "show repos that no longer exist")
-	statusCmd.Flags().BoolVar(&statusUseGit, "git", false, "use system git instead of go-git")
 	rootCmd.AddCommand(statusCmd)
 }
 
@@ -36,7 +36,9 @@ var statusCmd = &cobra.Command{
 	Short: "Show status of all tracked repositories",
 	Long: `Check all tracked git repositories and show those with abnormal states.
 
-Flags filter which states to show. When no flags given, all abnormal states are shown.`,
+Flags filter which states to show. When no flags given, only local states
+(uncommitted, not found) are shown. Use --remote or -p/-l/-d to check
+remote tracking status.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		s, err := store.New()
 		if err != nil {
@@ -54,11 +56,9 @@ Flags filter which states to show. When no flags given, all abnormal states are 
 		}
 
 		backend := git.Default
-		if statusUseGit {
-			backend = git.NewCLIBackend()
-		}
 
 		noFlags := !flagUncommitted && !flagUnpushed && !flagNeedPull && !flagDiverged && !flagNotFound
+		needsRemote := statusRemote || flagUnpushed || flagNeedPull || flagDiverged
 
 		workers := runtime.NumCPU() * 2
 		if workers > len(repos) {
@@ -76,7 +76,7 @@ Flags filter which states to show. When no flags given, all abnormal states are 
 		for i := 0; i < workers; i++ {
 			go func() {
 				for repo := range repoCh {
-					st := monitor.Check(backend, repo.Path)
+					st := monitor.Check(backend, repo.Path, needsRemote)
 					resultCh <- result{path: repo.Path, st: st}
 				}
 			}()
@@ -111,7 +111,7 @@ Flags filter which states to show. When no flags given, all abnormal states are 
 
 func matchStatus(st monitor.Status, noFlags bool) bool {
 	if noFlags {
-		return st.NotFound || st.HasChanges || st.Ahead > 0 || st.Behind > 0
+		return st.NotFound || st.HasChanges
 	}
 	if flagNotFound && st.NotFound {
 		return true

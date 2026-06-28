@@ -1,10 +1,14 @@
 package git
 
+type Repo interface {
+	CurrentBranch() (string, error)
+	HasChanges() (bool, error)
+	AheadBehind() (int, int, error)
+}
+
 type Backend interface {
 	IsRepo(path string) bool
-	CurrentBranch(path string) (string, error)
-	HasChanges(path string) (bool, error)
-	AheadBehind(path string) (ahead, behind int, err error)
+	OpenRepo(path string) (Repo, error)
 	Name() string
 }
 
@@ -14,6 +18,3 @@ func NewNativeBackend() Backend {
 	return &nativeBackend{}
 }
 
-func NewCLIBackend() Backend {
-	return &cliBackend{}
-}

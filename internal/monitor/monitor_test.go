@@ -13,7 +13,7 @@ import (
 func TestCheckClean(t *testing.T) {
 	repoPath := createTempRepo(t)
 
-	st := Check(git.NewNativeBackend(), repoPath)
+	st := Check(git.NewNativeBackend(), repoPath, false)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -38,7 +38,7 @@ func TestCheckDirty(t *testing.T) {
 		t.Fatalf("cannot create test file: %v", err)
 	}
 
-	st := Check(git.NewNativeBackend(), repoPath)
+	st := Check(git.NewNativeBackend(), repoPath, false)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -61,7 +61,7 @@ func TestCheckStagedChanges(t *testing.T) {
 		t.Fatalf("git add failed: %v\n%s", err, out)
 	}
 
-	st := Check(git.NewNativeBackend(), repoPath)
+	st := Check(git.NewNativeBackend(), repoPath, false)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -78,7 +78,7 @@ func TestCheckModifiedAfterCommit(t *testing.T) {
 		t.Fatalf("cannot create test file: %v", err)
 	}
 
-	st := Check(git.NewNativeBackend(), repoPath)
+	st := Check(git.NewNativeBackend(), repoPath, false)
 	if st.Error != nil {
 		t.Fatalf("Check failed: %v", st.Error)
 	}
@@ -88,7 +88,7 @@ func TestCheckModifiedAfterCommit(t *testing.T) {
 }
 
 func TestCheckNotFound(t *testing.T) {
-	st := Check(git.NewNativeBackend(), "/nonexistent/path")
+	st := Check(git.NewNativeBackend(), "/nonexistent/path", false)
 
 	if !st.NotFound {
 		t.Fatal("expected NotFound for nonexistent path")
