@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"time"
 
 	"git-track/internal/git"
 	"git-track/internal/monitor"
@@ -15,20 +14,29 @@ import (
 
 var (
 	statusUseGit  bool
-	statusBench   bool
+	flagUncommitted bool
+	flagUnpushed    bool
+	flagNeedPull    bool
+	flagDiverged    bool
+	flagNotFound    bool
 )
 
 func init() {
+	statusCmd.Flags().BoolVarP(&flagUncommitted, "uncommitted", "u", false, "show repos with uncommitted changes")
+	statusCmd.Flags().BoolVarP(&flagUnpushed, "unpushed", "p", false, "show repos with unpushed commits")
+	statusCmd.Flags().BoolVarP(&flagNeedPull, "need-pull", "l", false, "show repos behind remote")
+	statusCmd.Flags().BoolVarP(&flagDiverged, "diverged", "d", false, "show repos that diverged from remote")
+	statusCmd.Flags().BoolVarP(&flagNotFound, "not-found", "n", false, "show repos that no longer exist")
 	statusCmd.Flags().BoolVar(&statusUseGit, "git", false, "use system git instead of go-git")
-	statusCmd.Flags().BoolVar(&statusBench, "bench", false, "show benchmark info")
-	statusCmd.Flags().MarkHidden("bench")
 	rootCmd.AddCommand(statusCmd)
 }
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show status of all tracked repositories",
-	Long:  `Check all tracked git repositories and show those with uncommitted changes.`,
+	Long: `Check all tracked git repositories and show those with abnormal states.
+
+Flags filter which states to show. When no flags given, all abnormal states are shown.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		s, err := store.New()
 		if err != nil {
@@ -45,12 +53,12 @@ var statusCmd = &cobra.Command{
 			return nil
 		}
 
-		start := time.Now()
-
 		backend := git.Default
 		if statusUseGit {
 			backend = git.NewCLIBackend()
 		}
+
+		noFlags := !flagUncommitted && !flagUnpushed && !flagNeedPull && !flagDiverged && !flagNotFound
 
 		workers := runtime.NumCPU() * 2
 		if workers > len(repos) {
@@ -81,29 +89,41 @@ var statusCmd = &cobra.Command{
 			close(repoCh)
 		}()
 
-		var changedCount int
+		var errMsgs []string
 		for i := 0; i < len(repos); i++ {
 			res := <-resultCh
 			if res.st.Error != nil {
-				fmt.Fprintf(os.Stderr, "Error checking %s: %v\n", res.path, res.st.Error)
+				errMsgs = append(errMsgs, fmt.Sprintf("Error checking %s: %v", res.path, res.st.Error))
 				continue
 			}
-			if res.st.HasChanges {
+			if matchStatus(res.st, noFlags) {
 				fmt.Println(res.st.Path)
-				changedCount++
 			}
 		}
 
-		elapsed := time.Since(start)
-		if statusBench {
-			fmt.Fprintf(os.Stderr, "Backend : %s\n", backend.Name())
-			fmt.Fprintf(os.Stderr, "Repos   : %d\n", len(repos))
-			fmt.Fprintf(os.Stderr, "Changed : %d\n", changedCount)
-			fmt.Fprintf(os.Stderr, "Time    : %.2fs\n", elapsed.Seconds())
-		} else {
-			fmt.Fprintf(os.Stderr, "Time: %.2fs\n", elapsed.Seconds())
+		for _, m := range errMsgs {
+			fmt.Fprintln(os.Stderr, m)
 		}
 
 		return nil
 	},
+}
+
+func matchStatus(st monitor.Status, noFlags bool) bool {
+	if noFlags {
+		return st.NotFound || st.HasChanges || st.Ahead > 0 || st.Behind > 0
+	}
+	if flagNotFound && st.NotFound {
+		return true
+	}
+	if flagUncommitted && st.HasChanges {
+		return true
+	}
+	if flagUnpushed && st.Ahead > 0 {
+		return true
+	}
+	if flagNeedPull && st.Behind > 0 {
+		return true
+	}
+	return flagDiverged && st.Ahead > 0 && st.Behind > 0
 }

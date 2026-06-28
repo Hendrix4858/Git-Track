@@ -87,14 +87,17 @@ func TestCheckModifiedAfterCommit(t *testing.T) {
 	}
 }
 
-func TestCheckError(t *testing.T) {
+func TestCheckNotFound(t *testing.T) {
 	st := Check(git.NewNativeBackend(), "/nonexistent/path")
 
-	if st.Error == nil {
-		t.Fatal("expected error for nonexistent path")
+	if !st.NotFound {
+		t.Fatal("expected NotFound for nonexistent path")
 	}
 	if st.HasChanges {
-		t.Error("expected HasChanges to be false on error")
+		t.Error("expected HasChanges to be false on not found")
+	}
+	if st.Error != nil {
+		t.Errorf("expected no error for not found, got: %v", st.Error)
 	}
 }
 

@@ -15,6 +15,7 @@ any uncommitted changes.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	},
+	Version: "0.0.1",
 }
 
 func Execute() {

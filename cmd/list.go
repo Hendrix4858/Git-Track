@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"git-track/internal/store"
 
@@ -33,7 +34,11 @@ var listCmd = &cobra.Command{
 		}
 
 		for _, r := range repos {
-			fmt.Println(r.Path)
+			if _, err := os.Stat(r.Path); os.IsNotExist(err) {
+				fmt.Printf("%s (not found)\n", r.Path)
+			} else {
+				fmt.Println(r.Path)
+			}
 		}
 		return nil
 	},

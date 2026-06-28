@@ -30,6 +30,21 @@ func (b *cliBackend) HasChanges(path string) (bool, error) {
 	return strings.TrimSpace(out) != "", nil
 }
 
+func (b *cliBackend) AheadBehind(path string) (int, int, error) {
+	out, err := b.run(path, "rev-list", "--count", "--left-right", "HEAD...@{upstream}")
+	if err != nil {
+		return 0, 0, err
+	}
+	parts := strings.SplitN(out, "\t", 2)
+	if len(parts) != 2 {
+		return 0, 0, nil
+	}
+	var ahead, behind int
+	fmt.Sscanf(parts[0], "%d", &ahead)
+	fmt.Sscanf(parts[1], "%d", &behind)
+	return ahead, behind, nil
+}
+
 func (b *cliBackend) run(repoPath string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

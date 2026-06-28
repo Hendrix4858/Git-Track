@@ -4,6 +4,7 @@ type Backend interface {
 	IsRepo(path string) bool
 	CurrentBranch(path string) (string, error)
 	HasChanges(path string) (bool, error)
+	AheadBehind(path string) (ahead, behind int, err error)
 	Name() string
 }
 
